@@ -23,10 +23,13 @@ description: セッション開始時の進捗同期。「進捗を同期して�
 リポジトリのルートから、前回の日付を渡して実行する。
 
 ```sh
-GINSENG_SYNC_EXTRA_REPOS='<他 org のリポジトリ>' .claude/skills/sync/scripts/inbox.sh <前回の日付>
+GINSENG_SYNC_EXTRA_REPOS='<他 org のリポジトリ>' \
+GINSENG_SYNC_CONSUMERS='<既知の利用者>' \
+  .claude/skills/sync/scripts/inbox.sh <前回の日付>
 ```
 
-- 他 org のリポジトリ名はメモリの `project_ginseng-consumers.md` にある
+- 他 org のリポジトリ名と既知の利用者の一覧は、メモリの `project_ginseng-consumers.md` にある。⚠ 利用者の一覧は `secrets.GEM_WATCH_CONSUMERS` と同じもの（secret は読み出せないので、メモリが正本）
+- 🟡 **未登録の利用者**が出たら、`ginseng-*` を参照し始めたのに見張りから漏れている（#158）。利用者の一覧（メモリ・secret・[CLAUDE.md](../../../docs/CLAUDE.md) の一覧）へ足すかを判断待ちに挙げる。⚠ 見るのは既定ブランチの直下の `Gemfile` と `*.gemspec` だけ
 - ⚠⚠ **`🔴 取得失敗` の行があるか、終了コードが 1 なら、その範囲は「0 件」ではなく「未確認」として報告する**
 - gem-watch は週次（月曜）なので、最新実行の日付を報告に添える
 
@@ -68,7 +71,7 @@ GINSENG_SYNC_EXTRA_REPOS='<他 org のリポジトリ>' .claude/skills/sync/scri
 1. **判断待ちを最初に書く。** 何を決めれば進むかを、1 件ごとに書く
 2. 順位の表（順・対象・種類・理由）。上位 5 件ほどでよく、低いものを全部は並べない
 3. 今は動かさないものと、その理由を短く
-4. 確認の範囲（未確認の範囲、gem-watch の日付、Issue の本文まで読んでいないもの）
+4. 確認の範囲（未確認の範囲、gem-watch の日付、未登録の利用者を何本見たか、Issue の本文まで読んでいないもの）
 
 ⚠ **順位の理由にした事実は、Issue の本文かコメントで確かめてから書く。** タイトルだけで判断したものは、そう書く。
 
