@@ -2,6 +2,7 @@
 # ginseng-* と gobou に届いている Issue / PR / コメントと、出荷・CI の状態を集める（読むだけ）。
 # 使い方: inbox.sh [YYYY-MM-DD]   この日以降のコメントと参照を出す。省略すると 7 日前から
 # GINSENG_SYNC_EXTRA_REPOS（owner/repo を空白区切り）があれば、参照の検索に足す。
+# GINSENG_SYNC_CONSUMERS（owner/repo を空白区切り）は既知の利用者。無い名前で ginseng-* を参照しているものを出す（#158）。
 # ⚠ public リポジトリなので、private と他 org の名前はこのファイルに書かない。
 # ⚠⚠ 取得の失敗を「0 件」に見せない。失敗は行に出し、終了コードを 1 にする。
 set -uo pipefail
@@ -89,6 +90,53 @@ elif [ "v$version" = "$tag" ]; then
   echo "gobou v$version"
 else
   echo "🟡 gobou version=$version tag=$tag（タグの打ち忘れ。手順は gobou の CLAUDE.md）"
+fi
+
+# ⚠ 見張り（gem-watch の consumers）も上の参照の検索も、既知の利用者しか見ない。
+# 新しく ginseng-* を参照し始めたリポジトリは、ここで拾わないとどこにも出ない（#158）。
+# 既知の一覧は GINSENG_SYNC_CONSUMERS（owner/repo を空白区切り）で渡す。正本はセッションメモリ。
+echo
+echo "## 未登録の利用者（ginseng-* を参照しているが一覧に無い）"
+if [[ -z ${GINSENG_SYNC_CONSUMERS:-} || -z ${GINSENG_SYNC_CONSUMERS//[[:space:]]/} ]]; then
+  echo "🔴 GINSENG_SYNC_CONSUMERS が空なので判定できない"
+  : > "$tmp/failed"
+else
+  # ⚠ gem-watch の consumers と同じく、空白・タブ・改行のどれで区切られていても受ける
+  # shellcheck disable=SC2086
+  known=" $(printf '%s ' ${GINSENG_SYNC_CONSUMERS,,})"
+  # pooza の archived でも fork でもないもの（private を含む）と、他 org で名前が既知のもの
+  {
+    q repo list pooza --limit 1000 --no-archived --source --json nameWithOwner --jq '.[].nameWithOwner'
+    for r in ${GINSENG_SYNC_EXTRA_REPOS:-}; do echo "$r"; done
+  } | sort -u > "$tmp/candidates"
+  [ -s "$tmp/candidates" ] || { echo "🔴 リポジトリの一覧を取れない"; : > "$tmp/failed"; }
+  checked=0
+  while read -r repo; do
+    name=${repo#*/}
+    # gem 側と gobou は利用者ではない
+    [[ " ${repos[*]} " == *" $name "* && $repo == pooza/* ]] && continue
+    [[ $known == *" ${repo,,} "* ]] && continue
+    # ⚠ 空のリポジトリは 404 を返す。それ以外の失敗を「参照していない」に数えない
+    if ! files=$(timeout -k 5 60 gh api "repos/$repo/contents" --jq '.[]|select(.type=="file")|.name' 2> "$tmp/err"); then
+      grep -q 'This repository is empty' "$tmp/err" && continue
+      echo "🔴 取得失敗: $repo の一覧" >&2
+      : > "$tmp/failed"
+      continue
+    fi
+    checked=$((checked + 1))
+    hits=()
+    while read -r f; do
+      [[ $f == Gemfile || $f == *.gemspec ]] || continue
+      if ! body=$(timeout -k 5 60 gh api -H 'Accept: application/vnd.github.raw' "repos/$repo/contents/$f"); then
+        echo "🔴 取得失敗: $repo の $f" >&2
+        : > "$tmp/failed"
+        continue
+      fi
+      grep -qE "['\"]ginseng-[a-z]+['\"]" <<< "$body" && hits+=("$f")
+    done <<< "$files"
+    [ ${#hits[@]} -gt 0 ] && echo "🟡 $repo（${hits[*]}）"
+  done < "$tmp/candidates"
+  echo "（一覧に無い ${checked} 本の既定ブランチの直下を見た）"
 fi
 
 echo
