@@ -97,11 +97,13 @@ fi
 # 既知の一覧は GINSENG_SYNC_CONSUMERS（owner/repo を空白区切り）で渡す。正本はセッションメモリ。
 echo
 echo "## 未登録の利用者（ginseng-* を参照しているが一覧に無い）"
-if [ -z "${GINSENG_SYNC_CONSUMERS:-}" ] || [ -z "${GINSENG_SYNC_CONSUMERS// /}" ]; then
+if [[ -z ${GINSENG_SYNC_CONSUMERS:-} || -z ${GINSENG_SYNC_CONSUMERS//[[:space:]]/} ]]; then
   echo "🔴 GINSENG_SYNC_CONSUMERS が空なので判定できない"
   : > "$tmp/failed"
 else
-  known=" ${GINSENG_SYNC_CONSUMERS,,} "
+  # ⚠ gem-watch の consumers と同じく、空白・タブ・改行のどれで区切られていても受ける
+  # shellcheck disable=SC2086
+  known=" $(printf '%s ' ${GINSENG_SYNC_CONSUMERS,,})"
   # pooza の archived でも fork でもないもの（private を含む）と、他 org で名前が既知のもの
   {
     q repo list pooza --limit 1000 --no-archived --source --json nameWithOwner --jq '.[].nameWithOwner'
