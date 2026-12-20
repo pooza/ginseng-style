@@ -104,6 +104,7 @@ ginseng の `Config` を使うプロジェクトでは `config['/path/to/key']` 
 - test-unit を使う。基底クラスは各プロジェクトの `TestCase`（`Ginseng::TestCase` 継承）
 - モックは WebMock（`require 'webmock/test_unit'`）。既定はネット許可で、モックを使うテストで `WebMock.disable_net_connect!` を明示的に呼ぶ
 - 機能追加・バグ修正には対応するテストを書く。⚠ ただし DB 依存・外部 API 依存のテストは無理に書かなくてよい（CI で実行できる範囲で）
+- 足したテストは、守りたいコードを外して落ちることを測る（[workflow.md](workflow.md) の「テストが守っていることを確かめる」）
 
 ### ⚠ `disable?` パターン
 
