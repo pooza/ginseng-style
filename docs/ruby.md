@@ -99,6 +99,40 @@ KEYWORD_ANCESTOR_TYPES = %i[for if while until return].freeze
 
 ginseng の `Config` を使うプロジェクトでは `config['/path/to/key']` の形で書く。ドット記法やシンボルの入れ子で書かない。
 
+## 失敗・拒否・諦めのログに載せるもの
+
+失敗した、拒んだ、諦めたことを `warn` / `error` で残す行には、次を載せる (#124)。**読む人が、その行だけで「何に対して」「なぜ」を答えられること**が基準。
+
+| キー | 載せるもの | 例 |
+| --- | --- | --- |
+| `message:` | 何が起きたか。固定の文 | `'process identity unavailable'` |
+| 対象のキー | 何に対してか。⚠ **必ず 1 つは載せる** | `url:` / `pid:` / `pid_file:` / `command:` |
+| `reason:` | なぜか。分かれ道が 2 つ以上あるときは必ず | `:not_public` / `:not_found` |
+| `error:` | 捕まえた例外。**例外オブジェクトのまま渡す** | `error: e` |
+| 諦めた時点の値 | 上限や回数で止めたとき、その上限と実際の値 | `count:` / `status:` / `max_bytes:` |
+
+```ruby
+# ✅
+@logger.warn(message: 'clip skipped', reason: :not_public, url: uri.to_s)
+
+# ❌ どの投稿かも、なぜかも残らない
+@logger.warn(message: 'clip skipped')
+
+# ❌ 理由に値を埋め込む（同じ理由の行を数えられない）
+@logger.warn(message: 'clip skipped', reason: "#{uri} is not public")
+```
+
+- **`reason:` は決まった語にする。** 新しく書くものは snake_case のシンボル。値は埋め込まず、別のキーに出す。⚠ 既にある文字列の `reason:` は、出力が変わるので書き換えのためだけには触らない
+- **対象のキーは、URL なら `url:` に揃える。** `uri:` / `link:` に分かれると、横断で検索できない。対象が 2 つある（転送元と転送先など）ときは、`url:` と `location:` のように両方載せる
+- ⚠⚠ **URL は `to_s` してから渡す。** `Ginseng::Logger` が URL の資格情報を伏せるのは文字列だけ。URI オブジェクトのままだと属性ごとに展開され、パスワードもクエリのトークンも平文で出る（`ginseng-core` v7.4.1 で実測）
+- **`error:` に文字列を渡さない。** `error: e.message` では、起きた場所（`file` / `line`）が落ちる。例外が無い拒否では `error:` を使わず、`message:` と `reason:` で書く
+- ⚠ **例外のクラス名は、`error: e` の行に出ない**（出るのは文言と場所だけ）。文言から種類が分からない例外は、`reason:` で補う
+- ⚠ **載せないもの。** 他人のプロセスのコマンド行、本文、資格情報になりうるキーや引数。手掛かりが要るなら、番号・長さ・接頭辞など、中身を明かさない形にする
+
+⚠ **既存の行は、次にその箇所を触るときに揃える。** この取り決めのためだけの一斉の書き換えはしない。
+
+**なぜ:** 各行を書いた人がその場で決めていたので、「どの URL か」「なぜ拒んだか」が残らない行が繰り返し出ていた。リリース前レビューの台帳（[#119](https://github.com/pooza/ginseng-style/issues/119)）で、起票の時点で 7 版・3 gem に及んだ。
+
 ## テスト
 
 - test-unit を使う。基底クラスは各プロジェクトの `TestCase`（`Ginseng::TestCase` 継承）
